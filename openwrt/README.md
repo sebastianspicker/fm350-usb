@@ -3,7 +3,7 @@
 ## In short
 
 - These scripts automate [setup guide](../docs/setup-guide.md) steps 6–7 — installing a protocol handler and setting up mwan3 failover — for a Fibocom FM350-GL in a USB M.2 dongle on vanilla OpenWrt 24.10+.
-- We built this for a GL.iNet Flint 2 (GL-MT6000). (An earlier version of this README said "built and tested against" the Flint 2, but the root README and the setup guide say the scripts haven't run on the Flint 2 itself yet; the testing described below is all emulated.) The scripts only use plain OpenWrt/mwan3/opkg-or-apk mechanisms, so they should work on other OpenWrt 24.10+ routers with a USB port too, but we haven't tried that. They target busybox ash; no bashisms.
+- We built this for a GL.iNet Flint 2 (GL-MT6000). The root README and the setup guide say the scripts haven't run on the Flint 2 itself yet; the testing described below is all emulated. The scripts only use plain OpenWrt/mwan3/opkg-or-apk mechanisms, so they should work on other OpenWrt 24.10+ routers with a USB port too, but we haven't tried that. They target busybox ash; no bashisms.
 - Tested so far in an OpenWrt Docker rootfs, against a pty modem emulator, and in a full OpenWrt-under-QEMU build with real mwan3 — not yet on real router hardware.
 - A watchdog service works around a known hang in the `atc` protocol handler by restarting the `wwan` interface.
 - IPv6 isn't covered by the failover policy; see the warning below.
@@ -141,7 +141,7 @@ applied with `uci import`, so they never touch unrelated config in
 
 ## How it avoids clobbering your mwan3 config
 
-In short: installing `mwan3` on OpenWrt 24.10 gives you a working default config of its own, already pointed at a `wan`-only policy. Rather than overwrite that, `install.sh` builds its failover setup around whatever is already there: it only ever changes the handful of settings it actually needs, it fully owns and rebuilds its own sections every run so re-running it is safe, and where it has to redirect an existing rule to its failover policy, it remembers the original value so `uninstall.sh` can put it back exactly.
+In short: installing `mwan3` on OpenWrt 24.10 gives you a working default config of its own, already pointed at a `balanced` policy. `install.sh` builds its failover setup around that config instead of overwriting it. It only ever changes the handful of settings it needs, fully owns and rebuilds its own sections every run so re-running it is safe, and, where it has to redirect an existing rule to its failover policy, remembers the original value so `uninstall.sh` can put it back exactly.
 
 The precise mechanics: `opkg install mwan3` on OpenWrt 24.10 ships a default
 `/etc/config/mwan3` with its own `globals` and `wan`
@@ -224,20 +224,26 @@ contains `pin`, `puk` or `password`, case-insensitively. This covers the codes
 `atc.sh` passes to `proto_notify_error` right before `proto_block_restart` in
 the pinned revision: `PINmissing`, `PINerror` (also used for `SIM PUK` and
 other CPIN states), and any other raw text that mentions a PIN or password
-(fail closed). `REG_DENIED`, the raw text `SIM not inserted`, `SIMreadfailure`
-and other raw texts such as `SIM busy` do restart: `atc.sh` raises them before
-any PIN is sent, a restart only re-queries `AT+CPIN?`, and the backoff bounds
-the rate. `REG_DENIED` and `SIM not inserted` (which can be transient after a
-modem crash) are retried at most once per `backoff_max`. Assumption: these codes show up in `ifstatus` as
-`errors[].code`; this is unverified on hardware, and `SESSION_FAILED` (bad
-APN) is still retried with backoff. Prefer a SIM with the PIN disabled, and do
-not set `pincode` until you have checked the PIN by hand.
+(fail closed).
+
+`REG_DENIED`, the raw text `SIM not inserted`, `SIMreadfailure` and other raw
+texts such as `SIM busy` do restart: `atc.sh` raises them before any PIN is
+sent, a restart only re-queries `AT+CPIN?`, and the backoff bounds the rate.
+`REG_DENIED` and `SIM not inserted` (which can be transient after a modem
+crash) are retried at most once per `backoff_max`.
+
+Assumption: these codes show up in `ifstatus` as `errors[].code`; this is
+unverified on hardware, and `SESSION_FAILED` (bad APN) is still retried with
+backoff. Prefer a SIM with the PIN disabled, and do not set `pincode` until you
+have checked the PIN by hand.
 
 ## fm350-watchdog: recovering a stuck `wwan`
 
 mrhaav's `atc.sh` treats only `+CME ERROR ... (#33)` from `AT+CGACT` as fatal. Any other error during activation leaves it waiting forever for messages that never come, so `wwan` stays "connecting" and failover to 5G is silently unavailable (see [docs/compatibility-and-risks.md](../docs/compatibility-and-risks.md)).
 
-`fm350-watchdog` is a small procd service that checks `ifstatus wwan` every 30 s. If the interface hasn't been up for 600 s in a row (`pending_threshold`, raised from 180 s to be gentle with SIM PIN attempts and slow cell search), it runs `ifdown wwan; ifup wwan` and logs to syslog (`logread -e fm350-watchdog`). Restarts back off exponentially up to 30 minutes, and the backoff resets once `wwan` has stayed up for 5 minutes. It leaves the interface alone when:
+`fm350-watchdog` is a small procd service that checks `ifstatus wwan` every 30 s. If the interface hasn't been up for 600 s in a row (`pending_threshold`, raised from 180 s to be gentle with SIM PIN attempts and slow cell search), it runs `ifdown wwan; ifup wwan` and logs to syslog (`logread -e fm350-watchdog`).
+
+Restarts back off exponentially up to 30 minutes, and the backoff resets once `wwan` has stayed up for 5 minutes. It leaves the interface alone when:
 
 - you disabled it (`network.wwan.disabled=1` or `network.wwan.auto=0`),
 - you paused the watchdog (`touch /tmp/fm350-watchdog.pause`),
@@ -335,7 +341,7 @@ Measured on 2026-09-25, with the earlier mwan3 settings (`wan` down/up 3/3,
 `wwan` interval 10): failover 5 s / failback 4 s on link loss, 12–13 s /
 16 s on a dead upstream. With the current defaults (`wan` down 5 / up 10,
 `wwan` interval 30) expect roughly 25 s / 50 s on a dead upstream and a
-longer run (calculated, not yet re-measured). The bounds are derived from `uci/mwan3.uci`. The root README rounds this to "13 s"; treat the 12–13 s range here as the more precise figure, since it comes directly from this run.
+longer run (calculated, not yet re-measured). The bounds are derived from `uci/mwan3.uci`. Treat the 12–13 s range here as the more precise figure, since it comes directly from this run; the root README rounds it to "13 s".
 
 ## What's not proven yet
 

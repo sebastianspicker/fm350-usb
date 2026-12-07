@@ -26,7 +26,7 @@ task-focused door in.
   throughput before the dongle goes on the Flint 2, and as an ad-hoc Mac
   uplink. The production failover path is still the router (see
   [setup-guide.md](setup-guide.md)).
-- Status (release 0.1.0a1, alpha): verified on hardware on 2026-10-05 (FM350-GL / Dell DW5931e, Telekom DE SIM, LTE B3/B7, macOS 27, Apple Silicon): USB enumeration, AT, `status`/`doctor`/`probe`, `up --route-host` (ping, HTTPS, capped `iperf3`), `helper install`/`helper status`, clean teardown, a 10-minute idle soak, automatic recovery after unplug/replug (57 s) and 50 MB transfers (42.1 Mbit/s down, 34.7 Mbit/s up). On 2026-11-05 (Waveshare USB 3.2 Gen1 5G DONGLE): firmware-crash recovery ran on hardware (`up` rebuilt the session in about 41 s) and a 500 MB download reached 132 Mbit/s; sustained uploads (28-195 MB) reset the module in 3 of 3 runs (cause unresolved: module fault or supply transient). Not verified on hardware: `--default-route`, `--dns`, sessions longer than 10 minutes, whether the PacketAlignmentFactor raw value is 8 or 3, the keepalive watchdog and stall detection actually firing, rebuild retry after a failed bring-up, the RNDIS-level rebuild, and Intel Macs. Not supported: IPv6 (IPv4 only) and more than one modem. See "What's not proven yet".
+- Status (release 0.1.0a1, alpha): verified on hardware on 2026-10-05 (FM350-GL / Dell DW5931e, Telekom DE SIM, LTE B3/B7 on the weak-cell runs and B8 on the 17:34 validation, macOS 27, Apple Silicon): USB enumeration, AT, `status`/`doctor`/`probe`, `up --route-host` (ping, HTTPS, capped `iperf3`), `helper install`/`helper status`, clean teardown, a 10-minute idle soak, automatic recovery after unplug/replug (57 s) and 50 MB transfers (42.1 Mbit/s down, 34.7 Mbit/s up). On 2026-11-05 (Waveshare USB 3.2 Gen1 5G DONGLE): firmware-crash recovery ran on hardware (`up` rebuilt the session in about 41 s) and a 500 MB download reached 132 Mbit/s; sustained uploads (28-195 MB) reset the module in 3 of 3 runs (cause unresolved: module fault or supply transient). Not verified on hardware: `--default-route`, `--dns`, sessions longer than 10 minutes, whether the PacketAlignmentFactor raw value is 8 or 3, the keepalive watchdog and stall detection actually firing, rebuild retry after a failed bring-up, the RNDIS-level rebuild, and Intel Macs. Not supported: IPv6 (IPv4 only) and more than one modem. See "What's not proven yet".
 - Biggest caveat: live throughput has only been measured in short, capped runs on a weak cell (roughly 10-20 Mbit/s down, 7-15 Mbit/s up, driver CPU 3-8%). That is a radio-limited figure, not a capacity figure.
 
 ## Facts measured on this Mac
@@ -121,11 +121,9 @@ The pieces, in the order a packet or a failure meets them:
 6. **DNS:** the modem's DNS servers are always queried and logged (`DNS=[...]` or `DNS=<none returned>`). Only with `--dns` is a `State:/Network/Service/fm350mac/DNS` key published via `scutil` (removed on exit). `--dns` requires `--default-route`: without it the carrier resolver would be queried over the normal uplink, so `up` refuses. If `--dns` is given but the modem returned no servers, a warning is logged and DNS is left unchanged. Unverified on hardware.
 7. **Pump:** RX = bulk IN → RNDIS PACKET_MSG decode → Ethernet strip / ARP reply → utun write. TX = utun read → Ethernet wrap (dst = learned peer MAC, fallback broadcast; src = device MAC) → PACKET_MSG → bulk OUT.
 8. **Keepalive and supervision:** answer device `KEEPALIVE_MSG` with `KEEPALIVE_CMPLT`, send our own every 5 s; the supervisor polls and watches for stalls.
-9. **Teardown (SIGINT/SIGTERM/SIGHUP):** remove DNS key and restore routes, stop the bridge, log `stats:` and `perf:`, `AT+CGACT=0,1`, RNDIS HALT, release interfaces, then close the utun (with the helper, closing the connection also undoes anything left).
+9. **Teardown (SIGINT/SIGTERM/SIGHUP):** the handlers for these signals are installed before the first network change. Remove DNS key and restore routes, stop the bridge, log `stats:` and `perf:`, `AT+CGACT=0,1`, RNDIS HALT, release interfaces, then close the utun (with the helper, closing the connection also undoes anything left).
 
 `up --dry-run` has no side effects: it sends only read-only AT queries (`CPIN?`, `CGSN`, `CGACT?`, `CGPADDR`, `GTDNS`; no `CGDCONT`/`CGACT` writes), does no RNDIS init/halt and changes nothing on the system (with `--default-route` it runs only the read-only `route -n get default`). It prints the AT commands and system commands it would run (using a placeholder address if the PDP context isn't already active). It needs neither root nor the helper.
-
-Shutdown order (SIGINT/SIGTERM/SIGHUP handlers are installed before the first network change): routes/DNS, then the bridge, then AT deactivate, then RNDIS halt.
 
 ### Failure handling and rebuilds
 
@@ -290,11 +288,14 @@ Everything verified so far was verified on one unit on 2026-10-05 (Telekom DE SI
 
 - `--default-route` and `--dns`.
 - Sessions longer than 10 minutes (a 10-minute idle soak passed).
-- Firmware-crash recovery is verified (2026-11-05): `up` rebuilt the session in about 41 s after the module reset on its own. Unplug/replug recovery is also verified (57 s).
 - The resilience features actually firing: keepalive watchdog, supervisor stall detection, rebuild retry after a failed bring-up, RNDIS-level rebuild. On hardware only the healthy path (watchdog not firing) has been observed.
 - Intel Macs. The libusb loader also looks in `/usr/local`, but that is untested.
-- Sustained uploads on the 5G DONGLE need its DC jack fed. With USB-C only, 5 of 8 uploads of 300-500 MB reset the whole module after a supply sag (to 3.495 V just before the reset); with the DC jack also fed, 500 MB uploads passed with a flat supply (2026-11-06, see [bench-log.md](bench-log.md#sustained-upload-resets-on-the-5g-dongle-2026-11-0506)). The driver itself was healthy up to the reset. Throughput above 40 Mbit/s was reached on downloads: 132 Mbit/s (500 MB). On 2026-10-05, 50 MB transfers reached 42.1 Mbit/s down and 34.7 Mbit/s up on LTE B8, radio-limited; the measured USB OUT latency (mean 184 µs) puts the 8-URB TX ceiling near 43k packets/s.
 - The PacketAlignmentFactor raw value (8 or 3) is still unchecked.
+
+Verified on hardware, for context:
+
+- Firmware-crash recovery is verified (2026-11-05): `up` rebuilt the session in about 41 s after the module reset on its own. Unplug/replug recovery is also verified (57 s).
+- Sustained uploads on the 5G DONGLE need its DC jack fed. With USB-C only, 5 of 8 uploads of 300-500 MB reset the whole module after a supply sag (to 3.495 V just before the reset); with the DC jack also fed, 500 MB uploads passed with a flat supply (2026-11-06, see [bench-log.md](bench-log.md#sustained-upload-resets-on-the-5g-dongle-2026-11-0506)). The driver itself was healthy up to the reset. Throughput above 40 Mbit/s was reached on downloads: 132 Mbit/s (500 MB). On 2026-10-05, 50 MB transfers reached 42.1 Mbit/s down and 34.7 Mbit/s up on LTE B8, radio-limited; the measured USB OUT latency (mean 184 µs) puts the 8-URB TX ceiling near 43k packets/s.
 
 Not supported:
 

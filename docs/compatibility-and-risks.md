@@ -31,7 +31,10 @@ If it doesn't work: a Quectel RM520N-GL is officially supported by the adapter a
 
 - FM350-GL modules sold loose are usually pulled from Lenovo or Dell laptops (for example Intel "5G Solution 5000", Dell DW5931e). They are **FCC-locked**: the radio stays off and `AT+CFUN=1` returns `ERROR` until the host unlocks it.
 - Check: `AT+GTFCCEFFSTATUS?` returns `<mode>,<status>`. Mode 0 = no lock, 1 = one-time unlock, 2 = unlock needed at every power-up. Status 1 = unlocked.
-- **The two values answer different questions.** Mode says what kind of lock the module has (none, one-time, or at every power-up); status says whether it's unlocked right now. The diagnostics tool treats the status value as the test: if the second value isn't `1`, the module is locked [Diagnostics, Stage 0]. The setup guide instead describes a locked module as "mode 1 or 2, and `AT+CFUN=1` returns `ERROR`" [Setup guide, §3]. The sources don't say whether a module can show mode 1 or 2 with status `1`; if your readings disagree with each other, go by whether `AT+CFUN=1` succeeds.
+- **The two values answer different questions.** Mode is the kind of lock the module has (none, one-time, or at every power-up). Status is whether it's unlocked right now.
+  - The diagnostics tool treats the status value as the test: if the second value isn't `1`, the module is locked [Diagnostics, Stage 0].
+  - The setup guide instead describes a locked module as "mode 1 or 2, and `AT+CFUN=1` returns `ERROR`" [Setup guide, §3].
+  - The sources don't say whether a module can show mode 1 or 2 with status `1`. If your readings disagree with each other, go by whether `AT+CFUN=1` succeeds.
 - Unlock: `AT+GTFCCLOCKGEN` returns a challenge. The response is the first 4 bytes of `SHA-256(challenge ‖ vendor_hash)`, sent with `AT+GTFCCLOCKVER=<n>`. The vendor hash is `3df8c719` (Lenovo and others) or `4909b5a4` (Dell DW5931e).
 - Ready-made script: [`fm350_fcc_unlock.sh`](https://github.com/mrhaav/openwrt/blob/master/atc/fib-fm350_gl/fm350_fcc_unlock.sh) (needs `xxd`, `comgt`). With mode 2 the script also sends `AT+GTFCCLOCKMODE=0` so the unlock persists.
 - ModemManager's `dispatcher-fcc-unlock/14c3` script uses the same algorithm.

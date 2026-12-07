@@ -12,8 +12,8 @@ register on any network after ruling out the hardware causes in
 - **We have not run this procedure.** It is untested, end to end, on any module in this project.
 - **Not needed for our unit.** We wrote it while DIPC mode (the module setting that decides whether the host talks to it over PCIe, USB or both) looked like the likely cause of our module registering no cell. It turned out to be a pair of defective antenna pigtails instead (see [bench-log.md](bench-log.md) and [dell-dw5931e-usb.md](dell-dw5931e-usb.md)); once we replaced them, the module registered fine on its original OEM firmware.
 - **Brick risk, with no documented recovery.** No source found for this document describes a confirmed way to recover a module left with no working firmware after a failed or interrupted flash — see [Known failure modes](#known-failure-modes-from-sources) and [Rollback/recovery](#rollbackrecovery).
-- **Who should even consider this:** only someone with an OEM FM350-GL/DW5931e that still won't register *after* the hardware is confirmed good — antenna cables and connectors first, per the [Dell guide's troubleshooting](dell-dw5931e-usb.md#no-cells-at-all-cesq-all-99255-gtccinfo-empty).
-- We're keeping the procedure here, untested, as reference for OEM FM350-GL/DW5931e units that still won't register after the hardware is confirmed good. Read [Known failure modes](#known-failure-modes-from-sources) and [Sources](#sources) before starting, and re-check the Microsoft Update Catalog listing yourself — see [Open questions on the firmware package](#open-questions-on-the-firmware-package).
+- **Who should even consider this:** only someone with an OEM FM350-GL/DW5931e that still won't register *after* the hardware is confirmed good — antenna cables and connectors first, per the [Dell guide's troubleshooting](dell-dw5931e-usb.md#no-cells-at-all-cesq-all-99255-gtccinfo-empty). We're keeping the procedure here, untested, as reference for those units.
+- **Before starting:** read [Known failure modes](#known-failure-modes-from-sources) and [Sources](#sources), and re-check the Microsoft Update Catalog listing yourself — see [Open questions on the firmware package](#open-questions-on-the-firmware-package).
 
 ## In short
 
@@ -52,23 +52,23 @@ recorded; `expdb` short by 2 MB, not needed). This includes `mtd0`
 (preloader), needed for the hardware-variant check in [Hardware/preloader
 variant matching](#hardwarepreloader-variant-matching).
 
-We then ruled out in software: the Dell FCC unlock (accepted, challenge
-`0x00000000`, no effect), thermal throttling, SIM files, IMEI, tunable
-antenna off, LTE-only, and the attach APN — the same checks, with their
-results, are logged in full in the [bench log](bench-log.md). The module's
-own log showed the radio on (`hw=1 sw=1`) and the modem core searching
-without finding a cell — which is when we started drafting this procedure.
-The actual cause, found afterwards, is the pigtails (see the note at the
-top of this page).
+We then ruled out these causes in software: the Dell FCC unlock (accepted,
+challenge `0x00000000`, no effect), thermal throttling, SIM files, IMEI,
+tunable antenna off, LTE-only, and the attach APN. The same checks, with
+their results, are logged in full in the [bench log](bench-log.md). The
+module's own log showed the radio on (`hw=1 sw=1`) and the modem core
+searching without finding a cell, which is when we started drafting this
+procedure. The actual cause, found afterwards, is the pigtails (see the note
+at the top of this page).
+
+## Risks
 
 **This is a firmware flash on a module that is not on any vendor's supported
 list for this use case, using files, tools and steps assembled by hobbyists
 from a Microsoft driver package never intended for standalone use.** Risks,
 in descending order of severity:
 
-## Risks
-
-- **Brick.** No source in this document's research describes a confirmed
+- **Brick.** No source we reviewed describes a confirmed
   recovery path for a module left with no working firmware after a failed
   or interrupted flash (see [Known failure modes](#known-failure-modes-from-sources)).
   One forum report (#114) recovered a *crashed* (not bricked) module by
@@ -199,7 +199,7 @@ Downloading it produces the resulting module firmware
 (#425) mentions ending up on `81600.0000.00.29.23.28` after flashing "an
 image from the Microsoft Update Catalog", without stating the exact package
 name/version used to get there — so a newer `3500.5003.2306.x` revision
-than `.7` plausibly exists, but this document did not manage to confirm one.
+than `.7` plausibly exists, but we could not confirm one.
 **See [open questions](#open-questions-on-the-firmware-package) below —
 search the catalog yourself at flash time and record exactly what you
 downloaded.**
@@ -245,8 +245,8 @@ authoritative list for whatever package you actually have.
 ### Hardware/preloader variant matching
 
 The firmware package bundles **more than one preloader binary**, for
-different underlying FM350-GL hardware sub-variants. This document found
-two different naming schemes in different package snapshots:
+different underlying FM350-GL hardware sub-variants. Two different naming
+schemes turned up in different package snapshots:
 
 - `3500.5003.2306.7` (mrhaav/digtvbg): folder `FM350.F09_preloader`, single
   preloader file `FM350.F09_preloader_35001CF8_00.10.bin` referenced (no
@@ -280,7 +280,7 @@ contains several, do the hex check before flashing rather than guessing.
 
 Our own module's `ATI`/`AT+CGMR` output (`81600.0000.00.29.20.22`, SVN 05)
 does **not** document a hardware ID or preloader variant in any
-human-readable form — no source in this research showed a way to read the
+human-readable form, and no source we reviewed showed a way to read the
 preloader hardware ID over AT commands. The only documented way to learn it
 is reading the raw `mtd0` partition, which itself requires the ADB access
 noted in [Backup](#backup) as unverified for Windows. If ADB access doesn't
@@ -339,34 +339,33 @@ three modes; only one of them is what every source recommends:
    (not the extracted package's original scattered subfolders) — this is
    where a missed rename from [Preparing the firmware folder](#preparing-the-firmware-folder)
    would show up as a red/missing-file row.
-10. Click **Download**. The tool will show a "waiting for device" state
-    (this is the intended way BROM/preloader mode gets entered on an M.2
-    module with no physical buttons — SP Flash Tool arms itself first, then
-    the USB (re)connect event itself is what the module needs; none of the
-    sources describe a button combination, only "connect the modem to your
-    computer" at this point).
+10. Click **Download**. The tool shows a "waiting for device" state. On an M.2
+    module with no physical buttons, this is the intended way BROM/preloader
+    mode gets entered: SP Flash Tool arms itself first, and the USB
+    (re)connect event is what the module needs. None of the sources describe
+    a button combination, only "connect the modem to your computer" at this
+    point.
 11. Connect the module to the PC now (plug in the USB cable, or if it was
     already connected, replug it). Windows should briefly enumerate a
     MediaTek preloader/BROM USB device, which the VCOM driver should claim.
 12. SP Flash Tool should detect the device and start writing automatically.
     None of the sources describe expected progress-bar colours, timing, or
     a "success" screenshot in enough detail to reproduce here — **this is
-    not documented in sources.** In general MediaTek SP Flash Tool
-    convention (not confirmed for this exact module/build) a green
-    checkmark/circle indicates success and red indicates failure; treat any
+    not documented in sources.** By general MediaTek SP Flash Tool
+    convention (not confirmed for this exact module/build), a green
+    checkmark/circle indicates success and red indicates failure. Treat any
     error dialog as a stop condition, not something to retry blind.
 13. On success, **do not immediately disconnect** — let the tool finish and
     show its final state. Then disconnect, wait a few seconds, and power
     the module normally (reconnect to the Waveshare adapter's normal USB
     port / reboot the host if it was in a router already).
 14. If flashing produces an error, **read `host.log`** in the SP Flash Tool
-    installation folder before retrying — the WLGH01 guide specifically
-    points at this file as the place to see the actual
-    module communication, and warns that an error commonly means the
-    selected firmware's partition layout doesn't match the module's current
-    one, which only a full-format flash (the mode you're trying to avoid)
-    can resolve. Do not escalate to Format All/Firmware Upgrade without
-    understanding what specifically failed.
+    installation folder before retrying. The WLGH01 guide specifically points at this file
+    as the place to see the actual module communication, and warns that an
+    error commonly means the selected firmware's partition layout doesn't
+    match the module's current one, which only a full-format flash (the mode
+    you're trying to avoid) can resolve. Do not escalate to Format
+    All/Firmware Upgrade without understanding what specifically failed.
 
 ## After flashing: verification
 
@@ -395,9 +394,9 @@ Expected/hoped-for results, each flagged by how well-supported it is:
 
 ## Rollback/recovery
 
-**This document could not find a confirmed recovery procedure for a module
-left with no working firmware after a failed flash.** Be explicit with
-yourself about this before starting: if `Download Only` fails partway
+**No source we reviewed describes a confirmed recovery procedure for a
+module left with no working firmware after a failed flash.** Be explicit
+with yourself about this before starting: if `Download Only` fails partway
 through, or you're forced into a full-format flash to fix a partition
 layout mismatch and that also fails, the sources reviewed here do not
 describe how to get the module working again.
@@ -465,17 +464,16 @@ What sources do document:
 
 ## Open questions on the firmware package
 
-Live-checking the Microsoft Update Catalog during this research
-(2026-09-25) was unreliable — searches for `Fibocom FM350`, `3500.5003`,
-and `3500.5003.2306` each returned "no results" from the catalog's own
-search box in this session, while a broader `Fibocom` search returned
-generic driver entries not obviously FM350-specific, and a specific
-update-ID link found via web search turned out to be an unrelated, older
-(2018) Fibocom firmware package. This is most likely a search-indexing/UI
-quirk of the Update Catalog's ASP.NET search (it's known to be picky about
-exact substrings) rather than evidence the package is gone, but it means
-**this document cannot hand you a verified, live, current catalog link.**
-At flash time:
+When we checked the Microsoft Update Catalog live (2026-09-25), the results
+were unreliable. Searches for `Fibocom FM350`, `3500.5003`, and
+`3500.5003.2306` each returned "no results" from the catalog's own search
+box. A broader `Fibocom` search returned generic driver entries not obviously
+FM350-specific, and a specific update-ID link found via web search turned out
+to be an unrelated, older (2018) Fibocom firmware package. This is most
+likely a search-indexing/UI quirk of the Update Catalog's ASP.NET search
+(it's known to be picky about exact substrings) rather than evidence the
+package is gone, but it means **this page cannot hand you a verified, live,
+current catalog link.** At flash time:
 
 1. Go to https://www.catalog.update.microsoft.com/Search.aspx and search
    `Firmware 3500` (the wildcard search the primary source itself links).
@@ -494,18 +492,18 @@ At flash time:
 ## Sources
 
 - mrhaav/openwrt, `atc/fib-fm350_gl/FWupgrade.md` (primary walkthrough;
-  fetched verbatim for this document):
+  fetched verbatim):
   https://github.com/mrhaav/openwrt/blob/master/atc/fib-fm350_gl/FWupgrade.md
 - digtvbg.com mirror of the same walkthrough, word-for-word identical
   (both credit the same original source below):
   https://digtvbg.com/files/fibocom-fm350-gl-5g-esim/FLASH-FW.txt
 - Original source credited by both of the above, on 4PDA (Russian; fetched
-  via a cached/summarized view during this research, not independently
+  via a cached/summarized view, not independently
   re-verified against the raw page — treat details attributed to this
   source alone with extra caution):
   https://4pda.to/forum/index.php?showtopic=1057776&st=420#entry128299931
 - WLGH01/rockchip_openwrt, `FM350-GL 固件刷写.md` (Chinese-language guide;
-  fetched and translated verbatim for this document; source of the
+  fetched and translated verbatim; source of the
   preloader hardware-ID offset, the three-mode SP Flash Tool comparison,
   and the ADB backup method):
   https://github.com/WLGH01/rockchip_openwrt/blob/main/FM350-GL%20%E5%9B%BA%E4%BB%B6%E5%88%B7%E5%86%99.md
@@ -520,11 +518,11 @@ At flash time:
   Flash Tool, result reported around `81600.0000.00.29.23.28`; periodic
   freezes noted post-flash):
   https://forum.openwrt.org/t/fibocom-fm350-gl-support/142682/425
-- blog.siriling.com FM350-GL post — **could not be fetched** during this
-  research (connection reset both attempts); not used as a source for any
-  claim in this document:
+- blog.siriling.com FM350-GL post — **could not be fetched**
+  (connection reset both attempts); not used as a source for any claim in
+  this document:
   https://blog.siriling.com:1212/2023/04/12/5g-modem-fibocom-fm350-gl/
-- Microsoft Update Catalog (package search, unreliable in this session —
+- Microsoft Update Catalog (package search, unreliable when we checked —
   see [Open questions](#open-questions-on-the-firmware-package)):
   https://www.catalog.update.microsoft.com/Search.aspx?q=Firmware+3500*
 - SP Flash Tool v6.2124 download (unofficial mirror, linked by every

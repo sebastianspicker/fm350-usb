@@ -7,14 +7,14 @@ Step-by-step instructions for wiring up the Fibocom FM350-GL as an OpenWrt WAN i
 - Nine steps take you from assembling the dongle to mwan3 failover on OpenWrt: assemble → check enumeration → identify the module and check the FCC lock → register on the network → choose firmware → install a protocol handler → set up mwan3 → (optional) keep GL.iNet firmware → tune.
 - Step 4 is the go/no-go point: if `AT+CGPADDR=1` returns an IP address, the hardware combination works and what's left is software integration.
 - The fast path is [`openwrt/install.sh`](../openwrt/install.sh), which automates steps 6b and 7; the manual instructions further down are for reference, or if you'd rather do it by hand.
-- The biggest caveat: steps 2–4 have been run only with the module connected to a Mac, not on the Flint 2 itself. Nobody has completed a real data session yet on any host — see the table below.
+- The biggest caveat: steps 2–4 have been run only with the module connected to a Mac, not on the Flint 2 itself. A real data session has been completed only on a Mac (`fm350mac up`, 2026-10-05), never on the router — see the table below.
 
 ## Where each step has been tested
 
 | Steps | What was checked | Tested on | Status |
 |---|---|---|---|
 | 2–4 (USB enumeration, AT access, the FCC-lock check, SIM detection, LTE registration) | The commands in this guide | The module connected to a Mac | Verified on the bench [Bench log]. The router-side commands should give the same results, but we haven't run them on the Flint 2 itself yet. |
-| 4, the data-session block (`AT+CGDCONT`/`AT+CGACT`/`AT+CGPADDR`) | Whether a PDP context comes up | — | **Not tested on any host.** We're waiting on a data SIM. |
+| 4, the data-session block (`AT+CGDCONT`/`AT+CGACT`/`AT+CGPADDR`) | Whether a PDP context comes up | — | The data session itself came up on a Mac through `fm350mac up` (2026-10-05, [Bench log]). **Not tested on the router** or with these manual AT commands. |
 | 6–7 (`install.sh`/`uninstall.sh`, mwan3 failover) | Install, uninstall, and failover/failback | Docker, a pty modem emulator, and QEMU | Verified in emulation [openwrt README]. Not yet run on the Flint 2. |
 
 Track your own results as you go through the steps below.
@@ -95,7 +95,7 @@ sh /root/fm350_fcc_unlock.sh /dev/ttyUSB4
 
 The script uses vendor hash `3df8c719` (Lenovo). For a Dell DW5931e module, change `VENDOR_ID_HASH` to `4909b5a4`. Close picocom first, because only one program can use the port at a time.
 
-**A note on this check, because two different readings are used across this repo's docs:** this guide's test above (mode 1 or 2, plus `AT+CFUN=1` returning `ERROR`) and the test used in [Compatibility](compatibility-and-risks.md) and the diagnostics tool look at the same response but read it differently. The first value (`<mode>`) is the *type* of lock (0 none, 1 one-time, 2 every power-up); the second value (`<status>`) is whether the radio is *unlocked right now*. If you just want a yes/no answer to "is it locked?", check the second value — status `1` means unlocked, and that's the test Compatibility and the diagnostics tool use. Our own module read `0,1`: mode 0 (no lock configured) and status 1 (unlocked) [Bench log]. See [Compatibility](compatibility-and-risks.md) for the full background on the FCC lock and the unlock algorithm.
+**A note on this check:** two different readings of this response are used across this repo's docs. This guide's test above (mode 1 or 2, plus `AT+CFUN=1` returning `ERROR`) differs from the test in [Compatibility](compatibility-and-risks.md) and the diagnostics tool. The first value (`<mode>`) is the *type* of lock (0 none, 1 one-time, 2 every power-up); the second value (`<status>`) is whether the radio is *unlocked right now*. For a yes/no answer to "is it locked?", check the second value: status `1` means unlocked, and that's the test Compatibility and the diagnostics tool use. Our own module read `0,1`: mode 0 (no lock configured) and status 1 (unlocked) [Bench log]. See [Compatibility](compatibility-and-risks.md) for the full background on the FCC lock and the unlock algorithm.
 
 ## 4. Register on the network
 
@@ -121,7 +121,7 @@ This is the go/no-go point: if you get an IP address here, the hardware combinat
 
 ## 5. Choose firmware
 
-**A note on this section:** earlier text here pointed to "the options table in the README" — the README doesn't have one. The options are defined in this guide: **option A** is vanilla OpenWrt, covered by the rest of this guide; **options B/C** keep GL.iNet's own firmware and are covered in [§8 below](#8-option-bc-notes-keep-glinet-firmware).
+The options are defined in this guide: **option A** is vanilla OpenWrt, covered by the rest of this guide; **options B/C** keep GL.iNet's own firmware and are covered in [§8 below](#8-option-bc-notes-keep-glinet-firmware).
 
 1. Download the `glinet_gl-mt6000` sysupgrade image for the current stable release (24.10.x or 25.12.x) from `firmware-selector.openwrt.org`.
 2. Follow the install notes on the OpenWrt wiki page for the GL-MT6000. It can be flashed from the GL admin panel (local upgrade, do **not** keep settings) or through the U-Boot recovery web UI (hold reset while powering on, then open 192.168.1.1).
